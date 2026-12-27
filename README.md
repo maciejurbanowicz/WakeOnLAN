@@ -6,14 +6,61 @@ A small macOS app (SwiftUI, macOS 13+) to:
 - send Wake-on-LAN magic packets to each one,
 - show a green/red status indicator driven by a periodic ICMP ping.
 
-## Open the project
+> **Disclaimer:** This software is provided "as is", without warranty of any
+> kind, express or implied. I give no guarantee that it works correctly, that
+> it will wake your machines, or that it is fit for any particular purpose.
+> You use it entirely at your own risk; the author is not liable for any
+> damage, data loss or other consequences of using it. See [LICENSE](LICENSE).
 
-1. Unzip the archive.
+## Download the app
+
+A ready-built app is attached to each release on the
+[Releases page](https://github.com/maciejurbanowicz/WakeOnLAN/releases) (`WakeOnLAN-<version>.zip`).
+
+- **Requires:** macOS 13 Ventura or later.
+- **Runs on:** Apple Silicon and Intel Macs (universal binary).
+
+### Installing
+
+1. Download the zip from the latest release and unzip it.
+2. Move `WakeOnLAN.app` to your `Applications` folder.
+3. Open it. The first launch needs one extra step (see below).
+
+### "Apple could not verify…" / "cannot be opened"
+
+The released app is **signed only locally (ad-hoc), not with an Apple
+Developer ID, and it is not notarized by Apple**. macOS Gatekeeper therefore
+blocks it the first time you open a downloaded copy. To allow it:
+
+1. Try to open `WakeOnLAN.app` once and dismiss the warning.
+2. Open **System Settings → Privacy & Security**, scroll down to the message
+   about WakeOnLAN and click **Open Anyway**, then confirm.
+
+On macOS 14 and earlier you can instead right-click (Control-click) the app,
+choose **Open**, then **Open** again.
+
+Alternatively, remove the download quarantine flag in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/WakeOnLAN.app
+```
+
+Only do this if you trust the download. If you'd rather not run a binary
+someone else built, build it yourself from source (below); it's a small project.
+
+## Build from source
+
+1. Clone the repository:
+   `git clone https://github.com/maciejurbanowicz/WakeOnLAN.git`
 2. Double-click `WakeOnLAN.xcodeproj` to open it in Xcode.
 3. Select the `WakeOnLAN` scheme, target "My Mac".
 4. Press Cmd-R to build and run.
 
 Minimum requirements: macOS 13.0 and Xcode 15+.
+
+The app version is set in Xcode under Target `WakeOnLAN` → General → Identity
+(`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`); `Info.plist` reads it from
+there.
 
 ## First run
 
@@ -84,6 +131,8 @@ broadcast address (e.g. `192.168.1.255`).
 
 ```
 WakeOnLAN/
+├── LICENSE
+├── README.md
 ├── WakeOnLAN.xcodeproj/
 └── WakeOnLAN/
     ├── WakeOnLANApp.swift
@@ -102,3 +151,10 @@ WakeOnLAN/
         ├── MachineRowView.swift
         └── MachineEditorView.swift
 ```
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Maciej Urbanowicz.
+
+As stated in the license and the disclaimer above, the software comes with
+**no warranty or guarantee of any kind**.

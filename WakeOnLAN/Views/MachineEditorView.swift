@@ -66,15 +66,17 @@ struct MachineEditorView: View {
     }
 
     private func save() {
-        let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        let trimmedHost = host.trimmingCharacters(in: .whitespaces)
-        let trimmedBroadcast = broadcast.trimmingCharacters(in: .whitespaces)
+        // .whitespacesAndNewlines so pasted values with a trailing newline work.
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBroadcast = broadcast.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPort = port.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !trimmedName.isEmpty else {
             validationError = "Name is required."
             return
         }
-        guard WakeOnLANService.parseMAC(mac) != nil else {
+        guard let macBytes = WakeOnLANService.parseMAC(mac) else {
             validationError = "Invalid MAC address."
             return
         }
@@ -82,22 +84,57 @@ struct MachineEditorView: View {
             validationError = "Host/IP is required for status ping."
             return
         }
-        guard let portNum = UInt16(port) else {
-            validationError = "Port must be a number between 0 and 65535."
+        guard Self.isValidHost(trimmedHost) else {
+            validationError = "Host must be an IP address or hostname (letters, digits, dots, hyphens)."
+            return
+        }
+        let broadcastAddress = trimmedBroadcast.isEmpty ? "255.255.255.255" : trimmedBroadcast
+        guard Self.isValidHost(broadcastAddress) else {
+            validationError = "Broadcast must be an IPv4 address (e.g. 192.168.1.255) or hostname."
+            return
+        }
+        guard let portNum = UInt16(trimmedPort), portNum > 0 else {
+            validationError = "Port must be a number between 1 and 65535."
             return
         }
 
         let machine = Machine(
             id: existing?.id ?? UUID(),
             name: trimmedName,
-            macAddress: mac,
+            // Store one consistent format whatever the user typed.
+            macAddress: WakeOnLANService.formatMAC(macBytes),
             host: trimmedHost,
-            broadcastAddress: trimmedBroadcast.isEmpty ? "255.255.255.255" : trimmedBroadcast,
+            broadcastAddress: broadcastAddress,
             port: portNum,
             status: existing?.status ?? .unknown
         )
         onSave(machine)
         dismiss()
+    }
+
+    /// Accepts an IPv4 address, an IPv6 address, or a DNS hostname.
+    /// Anything made only of digits and dots must be a well-formed IPv4
+    /// address, so typos like "192.168.1" or "192.168.1.256" are caught.
+    static func isValidHost(_ s: String) -> Bool {
+        if s.contains(":") {  // IPv6 literal, optionally with a zone ("%en0")
+            let address = s.split(separator: "%", maxSplits: 1).first.map(String.init) ?? s
+            var addr = in6_addr()
+            return inet_pton(AF_INET6, address, &addr) == 1
+        }
+        if s.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) {
+            var addr = in_addr()
+            return inet_pton(AF_INET, s, &addr) == 1
+        }
+        // Hostname: dot-separated labels of letters, digits, hyphens (and
+        // underscores, which some LAN names use), not starting or ending with
+        // a hyphen. One trailing dot (fully-qualified form) is allowed.
+        let name = s.hasSuffix(".") ? String(s.dropLast()) : s
+        let labels = name.split(separator: ".", omittingEmptySubsequences: false)
+        return !name.isEmpty && name.count <= 253 && labels.allSatisfy { label in
+            !label.isEmpty && label.count <= 63
+                && label.first != "-" && label.last != "-"
+                && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+        }
     }
 }
 

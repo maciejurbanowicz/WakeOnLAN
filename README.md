@@ -29,6 +29,10 @@ Each machine is polled independently once per second (1 Hz). The ping timeout
 is set to 900 ms so one slow host never blocks another. If you want a gentler
 cadence, change `pollIntervalNanos` in `MachineStore.swift`.
 
+Polling pauses while no app window is visible (hidden with ⌘H, minimised or
+fully covered) and resumes, with an immediate ping, when the window shows again.
+The app has a single main window; closing it quits the app.
+
 ## Editing and removing
 
 - Each row has a pencil (edit) and trash (delete) button. Delete asks for
@@ -46,7 +50,7 @@ Project → Target `WakeOnLAN` → Signing & Capabilities → Team
 If you don't have a paid Apple Developer account, Xcode will sign it locally
 with your free Apple ID, which is fine for personal use.
 
-The bundle identifier is `com.example.WakeOnLAN` — change it under the same
+The bundle identifier is `murb.space.WakeOnLAN` — change it under the same
 tab if you plan to distribute the app.
 
 ## About the App Sandbox (important)

@@ -17,24 +17,30 @@ enum WOLError: Error, LocalizedError {
 
 struct WakeOnLANService {
 
-    /// Parses "AA:BB:CC:DD:EE:FF", "AA-BB-...", or "AABBCCDDEEFF" into 6 bytes.
+    /// Parses "AA:BB:CC:DD:EE:FF", "AA-BB-...", "aabb.ccdd.eeff" (Cisco) or
+    /// "AABBCCDDEEFF" into 6 bytes. Separators and surrounding whitespace are
+    /// ignored; anything else that isn't a hex digit makes the MAC invalid.
     static func parseMAC(_ mac: String) -> [UInt8]? {
-        let cleaned = mac
-            .replacingOccurrences(of: ":", with: "")
-            .replacingOccurrences(of: "-", with: "")
-            .replacingOccurrences(of: " ", with: "")
-            .uppercased()
-        guard cleaned.count == 12 else { return nil }
+        let separators: Set<Character> = [":", "-", "."]
+        let digits = mac.filter { !separators.contains($0) && !$0.isWhitespace }
+        // Check every character explicitly: UInt8(_:radix:) alone would also
+        // accept a leading "+" (e.g. "+A" parses as 10).
+        guard digits.count == 12, digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
 
         var bytes: [UInt8] = []
-        var idx = cleaned.startIndex
-        while idx < cleaned.endIndex {
-            let next = cleaned.index(idx, offsetBy: 2)
-            guard let byte = UInt8(cleaned[idx..<next], radix: 16) else { return nil }
+        var idx = digits.startIndex
+        while idx < digits.endIndex {
+            let next = digits.index(idx, offsetBy: 2)
+            guard let byte = UInt8(digits[idx..<next], radix: 16) else { return nil }
             bytes.append(byte)
             idx = next
         }
         return bytes
+    }
+
+    /// Canonical display/storage form: "AA:BB:CC:DD:EE:FF".
+    static func formatMAC(_ bytes: [UInt8]) -> String {
+        bytes.map { String(format: "%02X", $0) }.joined(separator: ":")
     }
 
     /// Builds the 102-byte magic packet: 6x0xFF followed by MAC repeated 16 times.

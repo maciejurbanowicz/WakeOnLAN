@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -14,9 +16,19 @@ final class MachineStore: ObservableObject {
     /// independently on add/remove/edit.
     private var tickers: [UUID: Task<Void, Never>] = [:]
 
+    /// True while no app window is visible (hidden with ⌘H, minimised or fully
+    /// covered). Nobody can see the indicators then, so polling is paused.
+    private var isPollingPaused = false
+    private var occlusionObserver: AnyCancellable?
+
     init() {
         load()
         startTickers(for: machines)
+        occlusionObserver = NotificationCenter.default
+            .publisher(for: NSApplication.didChangeOcclusionStateNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.updatePollingForVisibility() }
+            }
     }
 
     deinit {
@@ -111,7 +123,12 @@ final class MachineStore: ObservableObject {
             machines[idx].status = .checking
         }
         let reachable = await PingService.ping(host: host)
-        if let newIdx = machines.firstIndex(where: { $0.id == id }) {
+        // Drop the result if this ticker was cancelled while the ping was in
+        // flight (machine edited/removed, polling paused), or if the host was
+        // changed meanwhile: it would describe the old host, not the new one.
+        guard !Task.isCancelled else { return }
+        if let newIdx = machines.firstIndex(where: { $0.id == id }),
+           machines[newIdx].host == host {
             let newStatus: MachineStatus = reachable ? .online : .offline
             if machines[newIdx].status != newStatus {
                 machines[newIdx].status = newStatus
@@ -125,9 +142,25 @@ final class MachineStore: ObservableObject {
         for m in machines { startTicker(for: m.id) }
     }
 
+    /// Pause all tickers while no window is visible; resume (with an immediate
+    /// ping each) as soon as one is.
+    private func updatePollingForVisibility() {
+        let visible = NSApp.occlusionState.contains(.visible)
+        if visible, isPollingPaused {
+            isPollingPaused = false
+            startTickers(for: machines)
+        } else if !visible, !isPollingPaused {
+            isPollingPaused = true
+            for id in Array(tickers.keys) { stopTicker(for: id) }
+        }
+    }
+
     private func startTicker(for id: UUID) {
         // Cancel any pre-existing ticker for this id (idempotent).
         tickers[id]?.cancel()
+        tickers.removeValue(forKey: id)
+        // Paused: updatePollingForVisibility() starts it when a window shows.
+        guard !isPollingPaused else { return }
 
         let interval = pollIntervalNanos
         let task = Task { [weak self] in

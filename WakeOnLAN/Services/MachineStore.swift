@@ -26,11 +26,18 @@ final class MachineStore: ObservableObject {
     // MARK: - Persistence
 
     func load() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([Machine].self, from: data) else {
-            return
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else {
+            return  // First run: nothing stored yet.
         }
-        machines = decoded
+        do {
+            machines = try JSONDecoder().decode([Machine].self, from: data)
+        } catch {
+            // Don't let the next save() silently overwrite data we couldn't
+            // read: keep a copy of the raw bytes under a separate key first.
+            let backupKey = "\(storageKey).unreadable-\(Int(Date().timeIntervalSince1970))"
+            UserDefaults.standard.set(data, forKey: backupKey)
+            NSLog("WakeOnLAN: could not decode saved machines (\(error)). Raw data kept under '\(backupKey)'.")
+        }
     }
 
     func save() {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var store = MachineStore()
+    @EnvironmentObject private var store: MachineStore
 
     // Sheet state: nil = no sheet; .new = add sheet; .edit(m) = edit sheet.
     @State private var editorTarget: EditorTarget?
@@ -138,4 +138,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(MachineStore())
 }
